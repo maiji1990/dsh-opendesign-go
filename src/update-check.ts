@@ -1,13 +1,19 @@
 /**
- * Tells the user when a newer release exists on the registry.
+ * Tells the user when a newer release exists on this plugin's repository.
  *
  * DSH has no plugin-wide "update all" action, and the desktop profile is managed
  * by the Electron app with no command-line access, so an installed copy has no
- * way to learn that its author published a fix. Checking the registry once per
- * start closes that gap: the settings page can say "a newer version exists"
+ * way to learn that its maintainer published a fix. Checking the repository once
+ * per start closes that gap: the settings page can say "a newer version exists"
  * instead of the user finding out from a chat message.
  *
- * The check is deliberately quiet. A failure — offline, registry down, proxy
+ * This fork is maintained outside npm, so the repository's tags are the whole
+ * release ledger: there is no registry document to read and nothing to compare
+ * against. One source means one number to explain and one button to offer — a
+ * second source that can never carry this fork's builds would only add a line
+ * the reader has to learn to ignore.
+ *
+ * The check is deliberately quiet. A failure — offline, GitHub down, proxy
  * missing — is not an error the user should see, because it says nothing about
  * whether the plugin works.
  *
@@ -16,11 +22,11 @@
 
 import { PLUGIN_VERSION } from './config-contract.ts'
 
-/** Package name, as the registry, GitHub and the profile all spell it. */
+/** Package name, as the repository and the profile both spell it. */
 export const PACKAGE_NAME = 'dsh-opendesign-go'
 
-/** Registry document this plugin reads its own latest version from. */
-export const REGISTRY_LATEST_URL = `https://registry.npmjs.org/${PACKAGE_NAME}/latest`
+/** Repository that carries this fork's release tags. */
+export const GITHUB_REPO = 'maiji1990/dsh-opendesign-go'
 
 /**
  * Tags of this plugin's own repository.
@@ -29,15 +35,7 @@ export const REGISTRY_LATEST_URL = `https://registry.npmjs.org/${PACKAGE_NAME}/l
  * release and no GitHub Release, so the releases endpoint answers 404 while the
  * tags endpoint carries the whole history.
  */
-export const GITHUB_TAGS_URL = `https://api.github.com/repos/EliteOtaku/${PACKAGE_NAME}/tags?per_page=30`
-
-/** One release found on the registry. */
-export interface LatestRelease {
-  /** Version string as published. */
-  readonly version: string
-  /** Project page, when the registry carries one. */
-  readonly homepage: string | undefined
-}
+export const GITHUB_TAGS_URL = `https://api.github.com/repos/${GITHUB_REPO}/tags?per_page=30`
 
 /**
  * Compare two dotted version strings numerically.
@@ -67,58 +65,6 @@ export function compareVersions(left: string, right: string): number {
 }
 
 /**
- * Read the registry response body into a release record.
- *
- * Kept separate from the request so the parsing is testable without network
- * access, and so a malformed or unexpected body is rejected explicitly rather
- * than silently producing `undefined`.
- * @param body - parsed JSON from the registry.
- * @returns the release, or undefined when the body is not usable.
- */
-export function parseLatestRelease(body: unknown): LatestRelease | undefined {
-  if (body === null || typeof body !== 'object') return undefined
-  const row = body as Record<string, unknown>
-  const version = row.version
-  if (typeof version !== 'string' || version.length === 0) return undefined
-  const homepage = typeof row.homepage === 'string' ? row.homepage : undefined
-  return { version, homepage }
-}
-
-/**
- * Ask the registry for the newest published version.
- *
- * Never throws: an unreachable registry must not affect plugin startup, so every
- * failure path returns undefined and the caller simply shows nothing.
- * @param fetchImpl - fetch implementation, injected for tests.
- * @param timeoutMs - request deadline. Generous on purpose: this runs during
- * startup, when the machine is still bringing its network stack up and a
- * five-second deadline was observed to miss while a minute later the same
- * request answered in 0.4 s.
- * @returns the release, or undefined when it could not be read.
- */
-export async function fetchLatestRelease(
-  fetchImpl: typeof fetch = fetch,
-  timeoutMs = 15_000,
-): Promise<LatestRelease | undefined> {
-  const controller = new AbortController()
-  const timer = setTimeout(() => { controller.abort() }, timeoutMs)
-  try {
-    const response = await fetchImpl(REGISTRY_LATEST_URL, {
-      headers: { accept: 'application/json' },
-      signal: controller.signal,
-    })
-    if (!response.ok) return undefined
-    return parseLatestRelease(await response.json())
-  } catch {
-    // Offline, a blocked proxy, a DNS failure: all mean "no information", not
-    // "something is broken". The caller shows nothing.
-    return undefined
-  } finally {
-    clearTimeout(timer)
-  }
-}
-
-/**
  * Read the newest tag out of the repository's tag list.
  *
  * The list is ordered newest-first by GitHub, but the order is not part of the
@@ -144,10 +90,13 @@ export function parseLatestTag(body: unknown): string | undefined {
 /**
  * Ask the repository for its newest tag.
  *
- * Never throws, for the same reason as {@link fetchLatestRelease}: this is a
- * background courtesy, and an unreachable host says nothing about the plugin.
+ * Never throws: an unreachable host says nothing about the plugin, so every
+ * failure path returns undefined and the caller simply shows nothing.
  * @param fetchImpl - fetch implementation, injected for tests.
- * @param timeoutMs - request deadline.
+ * @param timeoutMs - request deadline. Generous on purpose: this runs during
+ * startup, when the machine is still bringing its network stack up and a
+ * five-second deadline was observed to miss while a minute later the same
+ * request answered in 0.4 s.
  * @returns the version, or undefined when it could not be read.
  */
 export async function fetchLatestTag(
@@ -166,14 +115,16 @@ export async function fetchLatestTag(
     if (!response.ok) return undefined
     return parseLatestTag(await response.json())
   } catch {
+    // Offline, a blocked proxy, a DNS failure: all mean "no information", not
+    // "something is broken". The caller shows nothing.
     return undefined
   } finally {
     clearTimeout(timer)
   }
 }
 
-/** A source a newer release can come from. */
-export type UpdateSource = 'npm' | 'github'
+/** The one source a newer release can come from. */
+export type UpdateSource = 'github'
 
 /**
  * Everything the settings page knows about versions.
@@ -185,8 +136,6 @@ export type UpdateSource = 'npm' | 'github'
 export interface VersionLine {
   /** Version this build reports. */
   readonly current: string
-  /** Newest version on the registry, when this start reached it. */
-  readonly npm: string | undefined
   /** Newest repository tag, when this start reached it. */
   readonly github: string | undefined
   /** When the check that produced these numbers finished. */
@@ -211,7 +160,7 @@ function textOf(value: unknown): string | undefined {
  * Read the version snapshot out of its serialized settings field.
  *
  * Returns a value even when the field is missing or malformed: the page shows
- * this build's own version regardless, and the remote halves degrade to
+ * this build's own version regardless, and the remote half degrades to
  * "unknown". Never throws — one bad character must not take the settings page
  * down.
  * @param raw - serialized snapshot, or undefined/empty when unset.
@@ -222,7 +171,6 @@ function textOf(value: unknown): string | undefined {
 export function parseVersionLine(raw: string | undefined, current: string = PLUGIN_VERSION): VersionLine {
   const empty: VersionLine = {
     current,
-    npm: undefined,
     github: undefined,
     checkedAt: undefined,
     aheadOf: [],
@@ -243,11 +191,7 @@ export function parseVersionLine(raw: string | undefined, current: string = PLUG
   const written = textOf(row.current)
   if (written === undefined) return empty
 
-  // 0.1.15 wrote `latest` / `githubLatest`, and only for a source that was
-  // ahead. Reading those names once means an upgrade shows the old card instead
-  // of going blank until the next start check lands.
-  const npm = textOf(row.npm) ?? textOf(row.latest)
-  const github = textOf(row.github) ?? textOf(row.githubLatest)
+  const github = textOf(row.github)
   const checkedAt = textOf(row.checkedAt)
 
   if (written !== current) {
@@ -257,45 +201,41 @@ export function parseVersionLine(raw: string | undefined, current: string = PLUG
   }
 
   const aheadOf: UpdateSource[] = []
-  if (npm !== undefined && compareVersions(npm, current) > 0) aheadOf.push('npm')
   if (github !== undefined && compareVersions(github, current) > 0) aheadOf.push('github')
 
-  return { current, npm, github, checkedAt, aheadOf, stale: false, writtenBy: undefined }
+  return { current, github, checkedAt, aheadOf, stale: false, writtenBy: undefined }
 }
 
 /**
  * Reduce a snapshot to the one state the page paints.
  * @param line - parsed snapshot.
- * @returns outdated when a source is ahead, current only when both answered,
- * unknown otherwise.
+ * @returns outdated when the repository is ahead, current when it answered and
+ * is not, unknown otherwise.
  */
 export function versionStateOf(line: VersionLine): VersionState {
   if (line.aheadOf.length > 0) return 'outdated'
-  if (line.npm !== undefined && line.github !== undefined) return 'current'
+  if (line.github !== undefined) return 'current'
   return 'unknown'
 }
 
 /**
  * Serialize one startup check into the settings field.
  *
- * Written even when neither source answered: "checked, nothing newer" and
+ * Written even when the repository did not answer: "checked, nothing newer" and
  * "could not check" have to stay distinguishable on the page, and an absent
  * field cannot express the difference.
- * @param release - registry answer, or undefined when it was not read.
  * @param tag - newest repository tag, or undefined when it was not read.
  * @param now - check completion time, injectable for tests.
  * @param current - this build's version.
  * @returns the JSON payload for the cache field.
  */
 export function snapshotOf(
-  release: LatestRelease | undefined,
   tag: string | undefined,
   now: Date = new Date(),
   current: string = PLUGIN_VERSION,
 ): string {
   return JSON.stringify({
     current,
-    ...(release === undefined ? {} : { npm: release.version }),
     ...(tag === undefined ? {} : { github: tag }),
     checkedAt: now.toISOString(),
   })

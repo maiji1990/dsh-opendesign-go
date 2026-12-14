@@ -43,13 +43,12 @@ vi.mock('../src/vela-billing.ts', () => ({
   },
 }))
 
-// Activation also asks the version endpoints and the gateway catalog. Both are
+// Activation also asks the version endpoint and the gateway catalog. Both are
 // network calls with nothing to do with the cadence under test, and a test must
 // not need a network to answer this question.
 vi.mock('../src/update-check.ts', () => ({
-  fetchLatestRelease: async () => undefined,
   fetchLatestTag: async () => undefined,
-  snapshotOf: () => ({ current: '0.0.0', checkedAt: 0 }),
+  snapshotOf: () => JSON.stringify({ current: '0.0.0', checkedAt: new Date(0).toISOString() }),
 }))
 
 vi.mock('../src/catalog-fetch.ts', () => ({

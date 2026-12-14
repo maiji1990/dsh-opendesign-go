@@ -45,9 +45,7 @@ export interface OpenDesignSectionInjected {
   readonly execute: ExecuteAccountCommand
   /** Reads which step the command channel reached, for diagnostics. */
   readonly channelState: ChannelState
-  /** Updates this plugin through the npm registry. */
-  readonly updateFromNpm: RunUpdate
-  /** Reinstalls this plugin from its repository tag, as the fallback route. */
+  /** Reinstalls this plugin from its repository tag, the only release channel. */
   readonly installFromGithub: RunUpdate
   /** Reads which step the update channel reached, for diagnostics. */
   readonly updateState: UpdateChannelState
@@ -62,7 +60,6 @@ export function OpenDesignSection({
   form,
   execute,
   channelState,
-  updateFromNpm,
   installFromGithub,
   updateState,
 }: OpenDesignSectionInjected): ReactElement {
@@ -208,8 +205,8 @@ export function OpenDesignSection({
     window.location.reload()
   }
 
-  /** Which update route is running, so its button can show it and the other waits. */
-  const [updating, setUpdating] = useState<'npm' | 'github' | undefined>(undefined)
+  /** Whether the update is running, so the button can show it. */
+  const [updating, setUpdating] = useState(false)
   /** The last outcome, which replaces the buttons until the page is reloaded. */
   const [outcome, setOutcome] = useState<UpdateOutcome | undefined>(undefined)
 
@@ -219,20 +216,19 @@ export function OpenDesignSection({
    * Nothing here reloads automatically: a landed update needs the Host to
    * restart before it is live, and a reload in the middle of that would read as
    * "nothing happened". The outcome stays on screen instead.
-   * @param kind - which route to run.
-   * @param run - that route's executor.
+   * @param run - the route's executor.
    * @param version - the version to install.
    */
-  const runUpdate = (kind: 'npm' | 'github', run: RunUpdate, version: string): void => {
-    setUpdating(kind)
+  const runUpdate = (run: RunUpdate, version: string): void => {
+    setUpdating(true)
     setOutcome(undefined)
     void run(version).then((answer) => {
-      setUpdating(undefined)
+      setUpdating(false)
       setOutcome(answer)
     }).catch((error: unknown) => {
       // The executors already turn failures into messages; reaching here means a
       // programming error, which still must not leave the button spinning.
-      setUpdating(undefined)
+      setUpdating(false)
       setOutcome({ ok: false, message: String(error) })
     })
   }
@@ -253,8 +249,6 @@ export function OpenDesignSection({
         <span className={styles.footerSep}>·</span>
         <span>GitHub {versionLine.github === undefined ? '未知' : `v${versionLine.github}`}</span>
         <span className={styles.footerSep}>·</span>
-        <span>npm {versionLine.npm ?? '未知'}</span>
-        <span className={styles.footerSep}>·</span>
         <span className={styles.versionState}>
           {versionState === 'outdated'
             ? '有新版本'
@@ -262,24 +256,13 @@ export function OpenDesignSection({
         </span>
         {versionState === 'outdated' && (
           <span className={styles.versionActions}>
-            {versionLine.aheadOf.includes('npm') && (
-              <Button
-                variant="primary"
-                disabled={updating !== undefined}
-                onClick={() => { runUpdate('npm', updateFromNpm, versionLine.npm ?? versionLine.current) }}
-              >
-                {updating === 'npm' ? '更新中…' : '一键更新'}
-              </Button>
-            )}
-            {versionLine.aheadOf.includes('github') && (
-              <Button
-                variant={versionLine.aheadOf.includes('npm') ? 'ghost' : 'primary'}
-                disabled={updating !== undefined}
-                onClick={() => { runUpdate('github', installFromGithub, versionLine.github ?? versionLine.current) }}
-              >
-                {updating === 'github' ? '安装中…' : '从 GitHub 装'}
-              </Button>
-            )}
+            <Button
+              variant="primary"
+              disabled={updating}
+              onClick={() => { runUpdate(installFromGithub, versionLine.github ?? versionLine.current) }}
+            >
+              {updating ? '更新中…' : '一键更新'}
+            </Button>
           </span>
         )}
         {outcome !== undefined && <span className={styles.versionFoot}>{outcome.message}</span>}
@@ -459,15 +442,15 @@ export function OpenDesignSection({
       </Card>
 
       <div className={styles.footer}>
-        <a className={styles.link} href="https://github.com/EliteOtaku/dsh-opendesign-go" target="_blank" rel="noreferrer noopener">
+        <a className={styles.link} href="https://github.com/maiji1990/dsh-opendesign-go" target="_blank" rel="noreferrer noopener">
           GitHub 仓库 · 欢迎 Star ★
         </a>
         <span className={styles.footerSep}>|</span>
-        <a className={styles.link} href="https://github.com/EliteOtaku/dsh-opendesign-go#readme" target="_blank" rel="noreferrer noopener">
+        <a className={styles.link} href="https://github.com/maiji1990/dsh-opendesign-go#readme" target="_blank" rel="noreferrer noopener">
           文档
         </a>
         <span className={styles.footerSep}>|</span>
-        <a className={styles.link} href="https://github.com/EliteOtaku/dsh-opendesign-go/issues" target="_blank" rel="noreferrer noopener">
+        <a className={styles.link} href="https://github.com/maiji1990/dsh-opendesign-go/issues" target="_blank" rel="noreferrer noopener">
           反馈问题
         </a>
       </div>

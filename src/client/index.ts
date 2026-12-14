@@ -72,7 +72,6 @@ export function apply(ctx: ClientContext): void {
       form,
       execute: commands.execute,
       channelState: commands.state,
-      updateFromNpm: updates.updateFromNpm,
       installFromGithub: updates.installFromGithub,
       updateState: updates.state,
     })

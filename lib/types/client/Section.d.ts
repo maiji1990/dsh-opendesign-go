@@ -11,9 +11,7 @@ export interface OpenDesignSectionInjected {
     readonly execute: ExecuteAccountCommand;
     /** Reads which step the command channel reached, for diagnostics. */
     readonly channelState: ChannelState;
-    /** Updates this plugin through the npm registry. */
-    readonly updateFromNpm: RunUpdate;
-    /** Reinstalls this plugin from its repository tag, as the fallback route. */
+    /** Reinstalls this plugin from its repository tag, the only release channel. */
     readonly installFromGithub: RunUpdate;
     /** Reads which step the update channel reached, for diagnostics. */
     readonly updateState: UpdateChannelState;
@@ -23,4 +21,4 @@ export interface OpenDesignSectionInjected {
  * @param props - injected config form and optional quota reader.
  * @returns the page body.
  */
-export declare function OpenDesignSection({ form, execute, channelState, updateFromNpm, installFromGithub, updateState, }: OpenDesignSectionInjected): ReactElement;
+export declare function OpenDesignSection({ form, execute, channelState, installFromGithub, updateState, }: OpenDesignSectionInjected): ReactElement;

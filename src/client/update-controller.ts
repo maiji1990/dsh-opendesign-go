@@ -1,21 +1,18 @@
 /**
- * Page → host channel for updating this plugin.
+ * Page → host channel for updating this plugin from its own repository.
  *
  * DSH exposes no plugin-wide "update" action to a third-party page, but the
  * Host already publishes `remote.pluginManager`, the same namespace the desktop
- * plugin manager itself calls. This module wraps the two routes that namespace
- * supports and turns every answer into one sentence the page can show:
+ * plugin manager itself calls. This module wraps the route that namespace offers
+ * for a repository build and turns every answer into one sentence the page can
+ * show:
  *
- * - **npm** (`listVersions` + `updateBundle`): the normal path. The Host only
- *   accepts it for a bundle installed from a registry under its own name, which
- *   is how this plugin is installed, and it restores the previous version
- *   itself when the install fails.
- * - **GitHub** (`removeBundle` + `installBundle('github:…#vX')`): the fallback
- *   for a release published before it reached the registry, or for a version
- *   the registry cannot serve. The Host refuses to install a package name the
- *   profile already holds, so this route has to remove first — and therefore has
- *   to put the old version back if the install does not land. That restore is
- *   attempted here, and its outcome is reported rather than hidden.
+ * - **GitHub** (`removeBundle` + `installBundle('github:…#vX')`): this fork is
+ *   not published to a registry, so its tags are the release ledger and this is
+ *   the only route. The Host refuses to install a package name the profile
+ *   already holds, so this route has to remove first — and therefore has to put
+ *   the old version back if the install does not land. That restore is attempted
+ *   here, and its outcome is reported rather than hidden.
  *
  * A failure is always returned as a message, never thrown: every one of these
  * calls can refuse for reasons the user needs to read (a release still inside
@@ -28,7 +25,7 @@
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 // Type-only: pulls the client Remote Context merge (ctx.remote).
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
-import { PACKAGE_NAME } from '../update-check.ts'
+import { GITHUB_REPO, PACKAGE_NAME } from '../update-check.ts'
 
 /** One sentence describing what happened, plus whether it succeeded. */
 export type UpdateOutcome =
@@ -44,38 +41,8 @@ export type UpdateChannelState = () => string
 /** Every Remote call resolves to this envelope, never to a bare value. */
 type RemoteResult<T> = { readonly ok: true, readonly value: T } | { readonly ok: false, readonly error: unknown }
 
-/** One version row as `listVersions` reports it. */
-interface VersionRow {
-  readonly version: string
-  readonly prerelease?: boolean
-  readonly deprecated?: unknown
-  readonly incompatible?: readonly unknown[]
-}
-
-/** The `listVersions` answer, in both of its shapes. */
-type VersionList =
-  | {
-    readonly status: 'listed'
-    readonly installed: string
-    readonly registry: string
-    readonly versions: readonly VersionRow[]
-  }
-  | {
-    readonly status: 'refused'
-    readonly problem: 'network' | 'unknown' | 'not-found' | 'not-updatable'
-    readonly reason: string
-  }
-
 /** How the Host applied one change. */
 type Application = 'cancelled' | 'failed' | 'applied' | 'restart-required' | 'overridden'
-
-/** The `updateBundle` answer. */
-interface UpdateResult {
-  readonly from: string
-  readonly to: string
-  readonly step: 'check' | 'remove' | 'install' | 'enable' | 'restore'
-  readonly result: ChangeResult
-}
 
 /** The fields of `PluginChangeResult` this page reads. */
 interface ChangeResult {
@@ -101,22 +68,13 @@ interface ChangeResult {
  * ```
  *
  * `parameters` includes the ones the Host's TypeScript signature marks
- * optional — `acceptsUndefined` relaxes the *value* check, not the count — so
- * `listVersions(name)` fails with "expected 2 business argument(s) …, got 1".
- * Passing `undefined` explicitly satisfies the count and the codec accepts it.
- * TypeScript's `options?:` syntax is what made this invisible at compile time,
- * which is why the signatures below spell the slots out.
+ * optional — `acceptsUndefined` relaxes the *value* check, not the count — so a
+ * one-argument `installBundle(spec)` fails with "expected 2 business argument(s)
+ * …, got 1". Passing `undefined` explicitly satisfies the count and the codec
+ * accepts it. TypeScript's `options?:` syntax is what made this invisible at
+ * compile time, which is why the signatures below spell the slots out.
  */
 interface PluginManagerRemote {
-  listVersions(
-    name: string,
-    options: { registry?: string | null } | undefined,
-  ): Promise<RemoteResult<VersionList>>
-  updateBundle(
-    name: string,
-    version: string,
-    options: { registry?: string | null, requestId?: string } | undefined,
-  ): Promise<RemoteResult<UpdateResult>>
   removeBundle(name: string): Promise<RemoteResult<ChangeResult>>
   installBundle(
     spec: string,
@@ -176,37 +134,16 @@ export function changeOutcome(change: ChangeResult, version?: string): UpdateOut
 }
 
 /**
- * Turn one `updateBundle` answer into an outcome.
- *
- * The step matters: a refusal during `check` means the version was never
- * touched, while one during `restore` means the new version landed and the old
- * one could not be put back — a state the user must not read as success.
- * @param update - the answer.
- * @returns the outcome.
- */
-export function updateBundleOutcome(update: UpdateResult): UpdateOutcome {
-  const change = update.result
-  if (change.application !== 'failed' && change.application !== 'cancelled') {
-    return appliedText(change, update.to)
-  }
-  const reason = refusalText(change)
-  if (update.step === 'check') return { ok: false, message: `装不上 ${update.to}：${reason}` }
-  if (update.step === 'remove') return { ok: false, message: `卸载 ${update.from} 失败，未做改动：${reason}` }
-  return { ok: false, message: `更新到 ${update.to} 失败，已恢复 ${update.from}：${reason}` }
-}
-
-/**
- * Build the two executors over the Host's plugin manager.
+ * Build the executor over the Host's plugin manager.
  *
  * The namespace is injected after mounting rather than required at activation:
  * declaring it in `inject` would park the whole settings page on a service the
  * shell may not have published yet, and the page is the only way to fix a
  * broken configuration.
  * @param ctx - client root context that has already been granted `remote`.
- * @returns the executors, a stage reader, and a promise settling when injected.
+ * @returns the executor, a stage reader, and a promise settling when injected.
  */
 export function updateCommands(ctx: ClientContext): {
-  updateFromNpm: RunUpdate
   installFromGithub: RunUpdate
   state: UpdateChannelState
   ready: PromiseLike<unknown>
@@ -227,43 +164,7 @@ export function updateCommands(ctx: ClientContext): {
   }
 
   /**
-   * Update through the registry, the route the desktop plugin manager uses.
-   * @param version - the version to install.
-   * @returns the outcome.
-   */
-  const updateFromNpm: RunUpdate = async (version) => {
-    try {
-      const pluginManager = require()
-      // Asking first turns "install failed" into a specific reason: the Host
-      // checks DSH compatibility per version and reports which requirement the
-      // running build misses.
-      // The second argument is required by the call convention even though the
-      // Host treats it as optional: the gateway compares the argument count with
-      // the declared parameter list, so omitting it fails before the value is
-      // ever validated. `undefined` means "no registry preference".
-      const listing = unwrap(await pluginManager.listVersions(PACKAGE_NAME, undefined))
-      if (listing.status === 'refused') {
-        return { ok: false, message: `读不到可用版本（${listing.problem}）：${listing.reason}` }
-      }
-      const row = listing.versions.find((item) => item.version === version)
-      if (row === undefined) {
-        return { ok: false, message: `registry 上没有比 ${listing.installed} 更新的 ${version}` }
-      }
-      if (row.incompatible !== undefined) {
-        return { ok: false, message: `${version} 要求的 DSH 版本高于当前运行版本` }
-      }
-      const answer = unwrap(await pluginManager.updateBundle(PACKAGE_NAME, version, {
-        registry: listing.registry,
-        requestId: crypto.randomUUID(),
-      }))
-      return updateBundleOutcome(answer)
-    } catch (error: unknown) {
-      return { ok: false, message: `更新失败：${error instanceof Error ? error.message : String(error)}` }
-    }
-  }
-
-  /**
-   * Install the repository tag, removing the registry copy first.
+   * Install the repository tag, removing the installed copy first.
    *
    * The Host refuses `installBundle` for a name the profile already holds, so
    * the old version has to go first. That makes the restore below load-bearing:
@@ -280,15 +181,14 @@ export function updateCommands(ctx: ClientContext): {
         return { ok: false, message: `卸载当前版本失败，未做改动：${refusalText(removal)}` }
       }
       removed = removal.version
-      const spec = `github:EliteOtaku/${PACKAGE_NAME}#v${version}`
+      const spec = `github:${GITHUB_REPO}#v${version}`
       const install = unwrap(await pluginManager.installBundle(spec, {
         enabled: true,
         requestId: crypto.randomUUID(),
       }))
-      if (install.application === 'failed' || install.application === 'cancelled') {
-        throw new Error(refusalText(install))
-      }
-      return appliedText(install, version)
+      const outcome = changeOutcome(install, version)
+      if (!outcome.ok) throw new Error(outcome.message)
+      return outcome
     } catch (error: unknown) {
       const reason = error instanceof Error ? error.message : String(error)
       if (removed === undefined) return { ok: false, message: `从 GitHub 安装失败：${reason}` }
@@ -317,7 +217,6 @@ export function updateCommands(ctx: ClientContext): {
   }
 
   return {
-    updateFromNpm,
     installFromGithub,
     state: () => stage,
     ready,

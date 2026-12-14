@@ -96,7 +96,6 @@ function render(value: OpenDesignConfig, overrides: { status?: string, writable?
     channelState: 'idle',
     // Never called during a static render: both routes need a click. They are
     // supplied so the prop shape stays honest rather than being cast away.
-    updateFromNpm: () => Promise.resolve({ ok: true, message: '' }),
     installFromGithub: () => Promise.resolve({ ok: true, message: '' }),
     updateState: () => 'ready',
   }))
@@ -167,7 +166,6 @@ describe('settings section', () => {
       } as unknown as ConfigForm<OpenDesignConfig>,
       execute: () => Promise.resolve('applied' as const),
       channelState: 'idle',
-      updateFromNpm: () => Promise.resolve({ ok: true, message: '' }),
       installFromGithub: () => Promise.resolve({ ok: true, message: '' }),
       updateState: () => 'ready',
     }))
@@ -185,26 +183,23 @@ describe('settings section', () => {
   })
 
   it('shows the version line even when there is nothing to install', () => {
-    const html = render(withSnapshot({ npm: OLDER, github: CURRENT, checkedAt: new Date().toISOString() }))
+    const html = render(withSnapshot({ github: OLDER, checkedAt: new Date().toISOString() }))
     expect(html).toContain(`本机 ${CURRENT}`)
-    expect(html).toContain(`GitHub v${CURRENT}`)
-    expect(html).toContain(`npm ${OLDER}`)
+    expect(html).toContain(`GitHub v${OLDER}`)
     expect(html).toContain('已是最新')
     expect(html).not.toContain('一键更新')
-    expect(html).not.toContain('从 GitHub 装')
   })
 
-  it('offers only the route that actually has a newer version', () => {
-    // The registry answered without an update, the tag did: a GitHub button and
-    // no npm button, because there is nothing for npm to install.
-    const githubOnly = render(withSnapshot({ npm: CURRENT, github: NEWER }))
-    expect(githubOnly).toContain('有新版本')
-    expect(githubOnly).toContain('从 GitHub 装')
-    expect(githubOnly).not.toContain('一键更新')
+  it('offers one button, and only while the tag is newer', () => {
+    // The repository is the only release channel, so there is one action to
+    // take: the tag it reported is the version that button installs.
+    const ahead = render(withSnapshot({ github: NEWER }))
+    expect(ahead).toContain('有新版本')
+    expect(ahead).toContain('一键更新')
 
-    const npmOnly = render(withSnapshot({ npm: NEWER, github: CURRENT }))
-    expect(npmOnly).toContain('一键更新')
-    expect(npmOnly).not.toContain('从 GitHub 装')
+    const current = render(withSnapshot({ github: CURRENT }))
+    expect(current).toContain('已是最新')
+    expect(current).not.toContain('一键更新')
   })
 
   it('says it could not check rather than claiming to be current', () => {
@@ -212,7 +207,6 @@ describe('settings section', () => {
     // would be a silent lie, and the user would stop looking for updates.
     const html = render(withSnapshot({}))
     expect(html).toContain('无法检查更新')
-    expect(html).toContain('npm 未知')
     expect(html).toContain('GitHub 未知')
   })
 

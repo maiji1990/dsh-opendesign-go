@@ -109,36 +109,25 @@ CI 有五个作业：Windows 与 Ubuntu 各跑 Node 24 和 22.19，加一个独�
 
 这是 DSH 插件，需要 DSH 桌面端 `>= 0.2.0-rc.1`（见 `package.json` 的 `engines`）。
 
-**从 npm 安装（推荐）**，在 DSH 桌面端的插件管理界面里填包名：
+**从本仓库安装**。`lib/` 的构建产物随仓库提交，两条路径都不需要在本机构建。
+
+桌面端：在插件管理界面里把本地检出目录加进来（也可以用 `plugin_manager` 的 `install_bundle` 指向同一个目录）：
 
 ```
-dsh-opendesign-go
+D:\CSharp\Github\dsh-opendesign-go
 ```
 
-装完重启桌面端，在设置里打开「OpenDesign Go」分区。
+装完 profile 里是一条指向该目录的链接，所以 `npm run compile` 的改动即时生效，没有「同步」这一步。装完在设置里打开「OpenDesign Go」分区。
 
 **非桌面端 profile**（例如 `web`）也可以用命令行：
 
 ```bash
-dsh plugin --profile web add dsh-opendesign-go
+dsh plugin --profile web add github:maiji1990/dsh-opendesign-go
 ```
 
-升级到最新版：
+设置页里有更新按钮（见[更新](#更新)），不用记命令。
 
-```bash
-npm install -g dsh-opendesign-go@latest
-```
-
-设置页里也有两个更新按钮（见[更新](#更新)），不用记命令。
-
-### 为什么推荐 npm 而不是 GitHub
-
-npm 包把构建产物和依赖版本一起锁定。GitHub 方式也能用（填 `github:EliteOtaku/dsh-opendesign-go`），但有两个代价：
-
-- **依赖会更慢、更易受上游变动影响**：GitHub 安装走 git 解析，拿到的是默认分支 HEAD，不是某个固定版本。
-- **npm v12 起 git 依赖默认不再解析**。自 npm 12 起 `--allow-git` 默认为 `none`，除非显式允许，`github:` 形式的依赖会被跳过。npm 包不涉及这条限制。
-
-构建产物 `lib/` 同时提交在仓库里，所以两条路径都不需要在本机构建。
+> 这个 fork 不发布到 npm。npm 上的 `dsh-opendesign-go` 停在上游的 `0.1.25`，装它拿不到本仓库的任何改动。
 
 > 桌面端的 `desktop` profile 由 Electron 应用独占管理：依赖和 `dsh.profile.bundles` 条目是分开落地的，命令行 `dsh plugin add` 只写其中一部分，结果通常是一半安装（启动报 `cannot resolve profile bundle`，或者插件静默不加载）。所以 desktop profile 请用插件管理界面，不要用命令行。
 
@@ -232,12 +221,11 @@ Responses 那边有四处字段名不同，插件各自做了投影，不需要�
 
 ## 更新
 
-设置页在发现新版本时会显示一张更新卡片，两个按钮：
+设置页显示一行版本和一个按钮。版本来自本仓库的标签——这是本 fork 唯一的发布通道，npm 那条线不在其中。
 
-- **一键更新**（主路径）：走 npm registry，与桌面端插件管理界面同一条 Host 通道（`remote.pluginManager.updateBundle`）。它会先做版本检查，失败时由 Host 自己把旧版装回来。
-- **从 GitHub 装**（兜底）：从仓库标签安装（`github:EliteOtaku/dsh-opendesign-go#vX.Y.Z`）。Host 不允许安装一个 profile 里已有的包名，所以这条路会**先卸载再安装**；本插件在安装失败时会把原版本装回去，并把结果如实写在卡片上。
-
-两个按钮各自只在对应来源有更新时出现：npm 的发布与仓库的标签可能不同步（先打标签后发布是常态），少一个来源就少一个按钮，而不是给一个无版本可装的按钮。
+- **一键更新**：从仓库标签安装（`github:maiji1990/dsh-opendesign-go#vX.Y.Z`），与桌面端插件管理界面走同一条 Host 通道（`remote.pluginManager`）。Host 不允许安装一个 profile 里已有的包名，所以这条路会**先卸载再安装**；本插件在安装失败时会把原版本装回去，并把结果如实写在卡片上。
+- 按钮只在标签**严格高于**本机版本时出现。等于、低于都显示「已是最新」：装一个不更新的版本没有意义，给一个装不动的按钮更糟。
+- 检查读不到标签时不写「已是最新」，而是「无法检查更新」——「查过、没有更新」和「没查成」的下一步完全不同。
 
 失败原因直接显示在卡片上，最常见的两种：
 
@@ -249,7 +237,7 @@ Responses 那边有四处字段名不同，插件各自做了投影，不需要�
 非桌面端的 profile（例如 `web`）仍然只有命令行：
 
 ```bash
-dsh plugin --profile web add dsh-opendesign-go@latest
+dsh plugin --profile web add github:maiji1990/dsh-opendesign-go
 ```
 
 ## 模型

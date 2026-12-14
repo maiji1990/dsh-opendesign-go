@@ -8,10 +8,10 @@
  * The wire-contract block at the end covers a different class of failure: calls
  * the Host gateway rejects because the argument count does not match the
  * parameters the endpoint declares. Those compile fine and fail on click, which
- * is how `listVersions(name)` shipped broken.
+ * is how a short call shipped broken once already.
  */
 import { describe, expect, it } from 'vitest'
-import { changeOutcome, updateBundleOutcome, updateCommands } from '../src/client/update-controller.ts'
+import { changeOutcome, updateCommands } from '../src/client/update-controller.ts'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 
 describe('changeOutcome', () => {
@@ -59,48 +59,6 @@ describe('changeOutcome', () => {
   })
 })
 
-describe('updateBundleOutcome', () => {
-  it('reports the new version on success', () => {
-    expect(updateBundleOutcome({
-      from: '0.1.13',
-      to: '0.1.14',
-      step: 'enable',
-      result: { application: 'applied' },
-    })).toEqual({ ok: true, message: '已更新到 0.1.14' })
-  })
-
-  it('says nothing was changed when the check refused the version', () => {
-    // A `check` failure happens before any file moves, so the user must not be
-    // told to reinstall anything.
-    expect(updateBundleOutcome({
-      from: '0.1.13',
-      to: '0.1.14',
-      step: 'check',
-      result: { application: 'failed', error: { diagnostic: '0.1.14 is not a version newer than the installed 0.1.14' } },
-    })).toEqual({ ok: false, message: '装不上 0.1.14：0.1.14 is not a version newer than the installed 0.1.14' })
-  })
-
-  it('distinguishes a failed removal from a failed install', () => {
-    // The two steps leave the profile in different states, and the Host restores
-    // from the registry only after a removal succeeded.
-    expect(updateBundleOutcome({
-      from: '0.1.13',
-      to: '0.1.14',
-      step: 'remove',
-      result: { application: 'failed', error: { diagnostic: 'bundle-in-use' } },
-    })).toEqual({ ok: false, message: '卸载 0.1.13 失败，未做改动：bundle-in-use' })
-  })
-
-  it('says the old version was restored when the install failed after removal', () => {
-    expect(updateBundleOutcome({
-      from: '0.1.13',
-      to: '0.1.14',
-      step: 'install',
-      result: { application: 'failed', error: { diagnostic: 'pnpm exited 1' } },
-    })).toEqual({ ok: false, message: '更新到 0.1.14 失败，已恢复 0.1.13：pnpm exited 1' })
-  })
-})
-
 /**
  * Parameters each endpoint declares, counted exactly as the Host gateway counts.
  *
@@ -110,18 +68,8 @@ describe('updateBundleOutcome', () => {
  * locally, because the compiler accepts the short call.
  */
 const DECLARED: Readonly<Record<string, number>> = {
-  listVersions: 2,
-  updateBundle: 3,
   removeBundle: 1,
   installBundle: 2,
-}
-
-/** One version row, in the shape `listVersions` reports. */
-const LISTING = {
-  status: 'listed' as const,
-  installed: '0.1.20',
-  registry: 'https://registry.npmjs.org',
-  versions: [{ version: '0.1.21' }],
 }
 
 /** A remote envelope holding one value. */
@@ -145,13 +93,6 @@ function fakeManager(overrides: Partial<Record<string, (...args: unknown[]) => u
 } {
   const calls: { method: string, args: unknown[] }[] = []
   const answers: Record<string, (...args: unknown[]) => unknown> = {
-    listVersions: () => ok(LISTING),
-    updateBundle: () => ok({
-      from: '0.1.20',
-      to: '0.1.21',
-      step: 'install',
-      result: { application: 'applied' },
-    }),
     removeBundle: () => ok({ application: 'applied', version: '0.1.20' }),
     installBundle: () => ok({ application: 'applied', version: '0.1.21' }),
     ...overrides,
@@ -201,33 +142,6 @@ function fakeContext(manager: unknown): ClientContext {
 }
 
 describe('update channel wire contract', () => {
-  it('calls listVersions with the declared argument count', async () => {
-    // The regression: `listVersions(PACKAGE_NAME)` compiled and then failed on
-    // every click. The second slot must be passed even when it is undefined.
-    const { manager, calls } = fakeManager()
-    const commands = updateCommands(fakeContext(manager))
-    await commands.ready
-
-    const outcome = await commands.updateFromNpm('0.1.21')
-
-    expect(calls[0]).toEqual({ method: 'listVersions', args: ['dsh-opendesign-go', undefined] })
-    expect(outcome).toEqual({ ok: true, message: '已更新到 0.1.21' })
-  })
-
-  it('calls updateBundle with all three declared arguments', async () => {
-    const { manager, calls } = fakeManager()
-    const commands = updateCommands(fakeContext(manager))
-    await commands.ready
-
-    await commands.updateFromNpm('0.1.21')
-
-    const call = calls.find((entry) => entry.method === 'updateBundle')
-    expect(call?.args).toHaveLength(3)
-    expect(call?.args[0]).toBe('dsh-opendesign-go')
-    expect(call?.args[1]).toBe('0.1.21')
-    expect(call?.args[2]).toMatchObject({ registry: LISTING.registry })
-  })
-
   it('calls removeBundle and installBundle with their declared counts', async () => {
     const { manager, calls } = fakeManager()
     const commands = updateCommands(fakeContext(manager))
@@ -242,32 +156,66 @@ describe('update channel wire contract', () => {
     expect(outcome.ok).toBe(true)
   })
 
+  it('installs the tag from this fork, not the upstream repository', async () => {
+    // The tag has to name the repository the tags were read from: pointing the
+    // check at one fork and the install at another offers a version the user
+    // cannot actually get.
+    const { manager, calls } = fakeManager()
+    const commands = updateCommands(fakeContext(manager))
+    await commands.ready
+
+    await commands.installFromGithub('0.1.21')
+
+    const install = calls.find((entry) => entry.method === 'installBundle')
+    expect(install?.args[0]).toBe('github:maiji1990/dsh-opendesign-go#v0.1.21')
+  })
+
   it('reports a wrong-argument-count failure instead of claiming success', async () => {
     // A gateway declaring a different count is the one case this page cannot
     // satisfy; the Host's sentence must reach the user, because their next step
     // differs completely from "the install failed".
     const { manager, answer } = fakeManager()
-    answer('listVersions', () => {
-      throw new Error('client api: pluginManager/listVersions expected 3 business argument(s), got 2')
+    answer('removeBundle', () => {
+      throw new Error('client api: pluginManager/removeBundle expected 3 business argument(s), got 1')
     })
     const commands = updateCommands(fakeContext(manager))
     await commands.ready
 
-    const outcome = await commands.updateFromNpm('0.1.21')
+    const outcome = await commands.installFromGithub('0.1.21')
 
     expect(outcome.ok).toBe(false)
     expect(outcome.message).toContain('expected 3 business argument(s)')
   })
 
-  it('refuses before any write when the registry lists no such version', async () => {
+  it('does not install over a removal that was refused', async () => {
     const { manager, calls, answer } = fakeManager()
-    answer('listVersions', () => ok({ ...LISTING, versions: [] }))
+    answer('removeBundle', () => ok({ application: 'failed', error: { diagnostic: 'bundle-in-use' } }))
     const commands = updateCommands(fakeContext(manager))
     await commands.ready
 
-    const outcome = await commands.updateFromNpm('0.1.99')
+    const outcome = await commands.installFromGithub('0.1.21')
+
+    expect(outcome).toEqual({ ok: false, message: '卸载当前版本失败，未做改动：bundle-in-use' })
+    expect(calls.map((entry) => entry.method)).toEqual(['removeBundle'])
+  })
+
+  it('puts the old version back when the install fails after removal', async () => {
+    // The removal already happened, so a silent failure would leave the user
+    // with no plugin at all.
+    const { manager, calls, answer } = fakeManager()
+    // Only the tag install fails; the restore that follows it is a different
+    // spec (`name@version`) and has to be allowed to succeed.
+    answer('installBundle', (spec) => (String(spec).startsWith('github:')
+      ? ok({ application: 'failed', error: { diagnostic: 'pnpm exited 1' } })
+      : ok({ application: 'applied', version: '0.1.20' })))
+    const commands = updateCommands(fakeContext(manager))
+    await commands.ready
+
+    const outcome = await commands.installFromGithub('0.1.21')
 
     expect(outcome.ok).toBe(false)
-    expect(calls.map((entry) => entry.method)).toEqual(['listVersions'])
+    expect(outcome.message).toContain('已恢复 0.1.20')
+    expect(calls.map((entry) => entry.method)).toEqual(['removeBundle', 'installBundle', 'installBundle'])
+    expect(calls[2]?.args[0]).toBe('dsh-opendesign-go@0.1.20')
   })
 })

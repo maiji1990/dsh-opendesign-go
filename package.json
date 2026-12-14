@@ -6,11 +6,11 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/EliteOtaku/dsh-opendesign-go.git"
+    "url": "git+https://github.com/maiji1990/dsh-opendesign-go.git"
   },
-  "homepage": "https://github.com/EliteOtaku/dsh-opendesign-go#readme",
+  "homepage": "https://github.com/maiji1990/dsh-opendesign-go#readme",
   "bugs": {
-    "url": "https://github.com/EliteOtaku/dsh-opendesign-go/issues"
+    "url": "https://github.com/maiji1990/dsh-opendesign-go/issues"
   },
   "engines": {
     "node": "^22.19.0 || >=24.0.0",
