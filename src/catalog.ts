@@ -35,13 +35,15 @@ export interface CatalogModel {
 }
 
 /**
- * The Design Plan models a Go subscription grants, in display order.
+ * The bundled DeepSeek models this fork offers, in display order.
  *
- * Names mirror the OpenDesign pricing table. A model's accepted modalities are
- * deliberately not declared here: `MODEL_DEFAULTS` in `model-params.ts` is the
- * single source for them, taken from each vendor's documentation. A second copy
- * in this table once made the picker and the request path disagree about which
- * models accept images.
+ * This fork lists DeepSeek only. The gateway may grant other vendors on a
+ * multi-vendor subscription, but they are filtered out of every picker surface
+ * (see {@link selectableRowsOf}), so the bundled list names only what the
+ * picker can show. A model's accepted modalities are deliberately not declared
+ * here: `MODEL_DEFAULTS` in `model-params.ts` is the single source for them,
+ * taken from the vendor's documentation. A second copy in this table once made
+ * the picker and the request path disagree about which models accept images.
  */
 export const GO_DESIGN_PLAN_MODELS: readonly CatalogModel[] = [
   { id: 'deepseek-v4.1-flash', name: 'DeepSeek V4.1 Flash' },
@@ -49,16 +51,20 @@ export const GO_DESIGN_PLAN_MODELS: readonly CatalogModel[] = [
   { id: 'deepseek-v4-flash', name: 'DeepSeek V4 Flash' },
   { id: 'deepseek-v4-flash-vision-exp', name: 'DeepSeek V4 Flash Vision Exp' },
   { id: 'deepseek-v4-pro', name: 'DeepSeek V4 Pro' },
-  { id: 'claude-haiku-5.5', name: 'Claude Haiku 5.5' },
-  { id: 'gpt-6-luna', name: 'GPT-6 Luna' },
-  { id: 'glm-5.3-flash', name: 'GLM-5.3 Flash' },
-  { id: 'glm-5.3-flashx', name: 'GLM-5.3 Flash-X' },
-  { id: 'kimi-k2.7-code', name: 'Kimi K2.7 Code' },
-  { id: 'mimo-v2.6-flash', name: 'MiMo V2.6 Flash' },
-  { id: 'mimo-v2.6-pro', name: 'MiMo V2.6 Pro' },
-  { id: 'minimax-m3.1-flash', name: 'MiniMax M3.1 Flash' },
-  { id: 'hy4-preview', name: 'Hunyuan H4 Preview' },
 ]
+
+/**
+ * Whether a model id belongs to the vendor this fork offers.
+ *
+ * A prefix check rather than a membership check in the bundled table: a gateway
+ * may publish a DeepSeek model newer than this build, and that one should stay
+ * visible instead of being hidden until the table is updated.
+ * @param id - model id from the catalog.
+ * @returns true for DeepSeek ids.
+ */
+export function isDeepSeekModelId(id: string): boolean {
+  return id.startsWith('deepseek-')
+}
 
 /**
  * Ids known to produce images, used when the catalog declares no output
@@ -233,6 +239,20 @@ export function catalogRowsOf(snapshot: CatalogSnapshot | undefined): readonly C
     const row: CatalogModel = { id, name: displayNameOf(id) }
     return images.has(id) ? { ...row, imageGeneration: true } : row
   })
+}
+
+/**
+ * Rows offered for conversation selection and in the settings model list.
+ *
+ * The gateway snapshot can name models from other vendors, and this fork
+ * carries DeepSeek only, so every surface that lets a user pick a model reads
+ * this projection. `catalogRowsOf` stays unfiltered because image generation
+ * still routes to the snapshot's image models.
+ * @param snapshot - parsed snapshot, or undefined when none was ever written.
+ * @returns DeepSeek rows in display order.
+ */
+export function selectableRowsOf(snapshot: CatalogSnapshot | undefined): readonly CatalogModel[] {
+  return catalogRowsOf(snapshot).filter((row) => isDeepSeekModelId(row.id))
 }
 
 /**

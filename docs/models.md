@@ -1,6 +1,6 @@
 # 模型与参数
 
-模型目录来自网关：启动时用当前账号的 API key 请求 `GET {baseURL}/models`，该端点**按账号额度等级返回**，插件照单展示。Go 拿到 14 个 Design Plan 模型，Plus / Pro / Max 拿到各自档位的额外模型。参数默认值在 `src/model-params.ts` 的 `MODEL_DEFAULTS`；未收录的 id 用 `GENERIC_DEFAULTS`，并在设置页标注「参数未收录」。
+模型目录来自网关：启动时用当前账号的 API key 请求 `GET {baseURL}/models`，该端点**按账号额度等级返回**。本 fork 只展示其中的 DeepSeek 模型（`selectableRowsOf` 过滤 `deepseek-*`），其他厂商的行不会进入模型选择器或设置页。参数默认值在 `src/model-params.ts` 的 `MODEL_DEFAULTS`；未收录的 id 用 `GENERIC_DEFAULTS`，并在设置页标注「参数未收录」。
 
 `src/catalog.ts` 的 `GO_DESIGN_PLAN_MODELS` 保留为兜底：拉取失败时（离线、网关故障、key 无效）用它顶上，页面不会空掉。它也是显示名的权威来源 —— 网关只返回 id，没有显示名。
 

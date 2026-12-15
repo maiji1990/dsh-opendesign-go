@@ -32,15 +32,27 @@ export interface CatalogModel {
     readonly imageGeneration?: true;
 }
 /**
- * The Design Plan models a Go subscription grants, in display order.
+ * The bundled DeepSeek models this fork offers, in display order.
  *
- * Names mirror the OpenDesign pricing table. A model's accepted modalities are
- * deliberately not declared here: `MODEL_DEFAULTS` in `model-params.ts` is the
- * single source for them, taken from each vendor's documentation. A second copy
- * in this table once made the picker and the request path disagree about which
- * models accept images.
+ * This fork lists DeepSeek only. The gateway may grant other vendors on a
+ * multi-vendor subscription, but they are filtered out of every picker surface
+ * (see {@link selectableRowsOf}), so the bundled list names only what the
+ * picker can show. A model's accepted modalities are deliberately not declared
+ * here: `MODEL_DEFAULTS` in `model-params.ts` is the single source for them,
+ * taken from the vendor's documentation. A second copy in this table once made
+ * the picker and the request path disagree about which models accept images.
  */
 export declare const GO_DESIGN_PLAN_MODELS: readonly CatalogModel[];
+/**
+ * Whether a model id belongs to the vendor this fork offers.
+ *
+ * A prefix check rather than a membership check in the bundled table: a gateway
+ * may publish a DeepSeek model newer than this build, and that one should stay
+ * visible instead of being hidden until the table is updated.
+ * @param id - model id from the catalog.
+ * @returns true for DeepSeek ids.
+ */
+export declare function isDeepSeekModelId(id: string): boolean;
 /**
  * Read one seed row by exact id.
  * @param id - model id from the request.
@@ -110,6 +122,17 @@ export declare function parseCatalog(raw: string | undefined): CatalogSnapshot |
  * @returns rows in display order, image models marked.
  */
 export declare function catalogRowsOf(snapshot: CatalogSnapshot | undefined): readonly CatalogModel[];
+/**
+ * Rows offered for conversation selection and in the settings model list.
+ *
+ * The gateway snapshot can name models from other vendors, and this fork
+ * carries DeepSeek only, so every surface that lets a user pick a model reads
+ * this projection. `catalogRowsOf` stays unfiltered because image generation
+ * still routes to the snapshot's image models.
+ * @param snapshot - parsed snapshot, or undefined when none was ever written.
+ * @returns DeepSeek rows in display order.
+ */
+export declare function selectableRowsOf(snapshot: CatalogSnapshot | undefined): readonly CatalogModel[];
 /**
  * Whether one catalog entry answers with an image rather than text.
  *

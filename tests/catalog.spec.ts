@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { GO_DESIGN_PLAN_MODELS, catalogRowsOf, displayNameOf, parseCatalog } from '../src/catalog.ts'
+import { GO_DESIGN_PLAN_MODELS, catalogRowsOf, displayNameOf, parseCatalog, selectableRowsOf } from '../src/catalog.ts'
 
 describe('parseCatalog', () => {
   const SNAPSHOT = {
@@ -26,7 +26,7 @@ describe('parseCatalog', () => {
     expect(snapshot?.ids).toEqual(['gpt-6-luna', 'seedream-5.0'])
     expect(snapshot?.imageIds).toEqual(['seedream-5.0'])
     expect(catalogRowsOf(snapshot)).toEqual([
-      { id: 'gpt-6-luna', name: 'GPT-6 Luna' },
+      { id: 'gpt-6-luna', name: 'GPT 6 Luna' },
       { id: 'seedream-5.0', name: 'Seedream 5.0', imageGeneration: true },
     ])
   })
@@ -64,11 +64,13 @@ describe('displayNameOf', () => {
     // The bundled table is the only source of officially spelled names; the
     // derivation below would turn this into "Deepseek V4.1 Flash".
     expect(displayNameOf('deepseek-v4.1-flash')).toBe('DeepSeek V4.1 Flash')
-    expect(displayNameOf('gpt-6-luna')).toBe('GPT-6 Luna')
   })
 
   it('derives a readable name for a model it does not know', () => {
     expect(displayNameOf('claude-sonnet-5.5')).toBe('Claude Sonnet 5.5')
+    // The bundled table is DeepSeek-only now, so another vendor's id falls to
+    // the derivation even when the vendor is well known.
+    expect(displayNameOf('gpt-6-luna')).toBe('GPT 6 Luna')
     expect(displayNameOf('kimi-k3.1-pro')).toBe('Kimi K3.1 Pro')
     expect(displayNameOf('gemini-3.8-flash')).toBe('Gemini 3.8 Flash')
   })
@@ -93,5 +95,26 @@ describe('catalogRowsOf', () => {
 
   it('respects an empty snapshot instead of falling back', () => {
     expect(catalogRowsOf({ asOf: undefined, source: 'gateway', ids: [], error: undefined })).toEqual([])
+  })
+})
+
+describe('selectableRowsOf', () => {
+  it('keeps only DeepSeek rows, including ones newer than the bundled table', () => {
+    // A multi-vendor snapshot still names other vendors; the picker must not.
+    // A DeepSeek id newer than this build stays visible rather than waiting for
+    // the bundled table to be updated.
+    const rows = selectableRowsOf({
+      asOf: undefined,
+      source: 'gateway',
+      ids: ['deepseek-v4.1-flash', 'claude-haiku-5.5', 'gpt-6-luna', 'deepseek-v5-preview'],
+      imageIds: [],
+      error: undefined,
+    })
+    expect(rows.map((row) => row.id)).toEqual(['deepseek-v4.1-flash', 'deepseek-v5-preview'])
+  })
+
+  it('falls back to the bundled list, which is DeepSeek only', () => {
+    expect(selectableRowsOf(undefined).every((row) => row.id.startsWith('deepseek-'))).toBe(true)
+    expect(selectableRowsOf(undefined).length).toBe(GO_DESIGN_PLAN_MODELS.length)
   })
 })

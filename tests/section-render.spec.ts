@@ -221,12 +221,12 @@ describe('settings section', () => {
         enabled: true,
         credentialResolved: true,
         triedRef: 'OPENDESIGN_API_KEY',
-        modelCount: 12,
+        modelCount: 3,
         asOf: '2026-10-20T15:40:17.194Z',
       }),
     } as unknown as OpenDesignConfig)
-    expect(stale).toContain('声明模型 14 个')
-    expect(stale).toContain('宿主缓存的是 12 个')
+    expect(stale).toContain('声明模型 5 个')
+    expect(stale).toContain('宿主缓存的是 3 个')
 
     // With no report at all there is nothing stale to mention.
     expect(render(BASE)).toContain('宿主尚未上报路由状态')

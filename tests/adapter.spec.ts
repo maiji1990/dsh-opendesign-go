@@ -1195,4 +1195,21 @@ describe('OpenDesignAdapter model list', () => {
     const ids = (await adapter.listModels('dsh-opendesign-go')).map((model) => model.id)
     expect(ids).toEqual(['deepseek-v4.1-flash'])
   })
+
+  it('offers DeepSeek models only, even when the snapshot grants other vendors', async () => {
+    // This fork lists DeepSeek only; a multi-vendor snapshot must not repopulate
+    // the picker with other vendors' rows.
+    const adapter = new OpenDesignAdapter({
+      config: () => ({
+        ...CONFIG,
+        catalogJson: JSON.stringify({
+          source: 'gateway',
+          ids: ['claude-haiku-5.5', 'deepseek-v4-pro', 'gpt-6-luna'],
+        }),
+      }),
+      resolveApiKey: async () => 'sk-test',
+    })
+    const ids = (await adapter.listModels('dsh-opendesign-go')).map((model) => model.id)
+    expect(ids).toEqual(['deepseek-v4-pro'])
+  })
 })

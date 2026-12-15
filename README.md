@@ -10,7 +10,7 @@
 >
 > 已经提了 issue / PR 但还在等回复的朋友，抱歉久等。回复都写在各自的讨论串里了，感谢你们的厚爱。
 
-在 DSH 里使用 OpenDesign 订阅的模型（Go 为 14 个，Plus / Pro / Max 更多）：推理走 OpenAI 风格的 `chat/completions` 或 `responses`，额度、用量和多账号都在设置页里。
+在 DSH 里使用 OpenDesign 订阅的 DeepSeek 模型：推理走 OpenAI 风格的 `chat/completions` 或 `responses`，额度、用量和多账号都在设置页里。
 
 ![OpenDesign Go 设置页：启用开关、输入框额度开关与账号列表](docs/images/setup.png)
 
@@ -29,7 +29,7 @@
 
 | 功能 | 说明 |
 | --- | --- |
-| 接入 Go 套餐 | 注册一个 `dsh-opendesign-go` provider，提供 Design Plan 的 14 个模型 |
+| 接入 Go 套餐 | 注册一个 `dsh-opendesign-go` provider，只提供 DeepSeek 模型（本 fork 过滤掉了其他厂商） |
 | 三条接口协议 | 同一网关的 `chat/completions`、`responses` 与 Anthropic `messages` 可切换，默认第一条；Responses 只返回被改写的思考摘要 |
 | 一键更新 | 设置页直接调插件的更新通道：主路径走 npm registry，另有「从 GitHub 装」作为兜底 |
 | 用量统计 | 记录每次经本插件发出的请求，按模型汇总输入/输出/缓存 token，并按各厂商公开单价估算成本 |
@@ -242,7 +242,7 @@ dsh plugin --profile web add github:maiji1990/dsh-opendesign-go
 
 ## 模型
 
-模型列表来自网关的 `GET {baseURL}/models`，该端点按账号额度等级返回：Go 拿到 14 个 Design Plan 模型，Plus / Pro / Max 拿到各自档位的额外模型。默认参数取自各厂商文档，可在设置页逐项覆盖；插件未收录的新模型使用通用默认值并标注「参数未收录」。
+这个 fork 只列出 DeepSeek 模型：网关返回的多厂商目录在 `selectableRowsOf` 里过滤成 `deepseek-*`，会话的模型选择器和设置页的「可用模型」都只显示这些行。默认参数取自厂商文档，可在设置页逐项覆盖；插件未收录的新模型使用通用默认值并标注「参数未收录」。
 
 | 模型 | ID | 上下文 | 输出上限 | 图片输入 |
 | --- | --- | --- | --- | --- |
@@ -251,21 +251,11 @@ dsh plugin --profile web add github:maiji1990/dsh-opendesign-go
 | DeepSeek V4 Flash | `deepseek-v4-flash` | 1,000,000 | 384,000 | 支持 |
 | DeepSeek V4 Flash Vision Exp | `deepseek-v4-flash-vision-exp` | 1,000,000 | 384,000 | 支持 |
 | DeepSeek V4 Pro | `deepseek-v4-pro` | 1,000,000 | 384,000 | — |
-| Claude Haiku 5.5 | `claude-haiku-5.5` | 1,000,000 | 128,000 | 支持 |
-| GPT-6 Luna | `gpt-6-luna` | 1,050,000 | 128,000 | 支持 |
-| GLM-5.3 Flash | `glm-5.3-flash` | 1,000,000 | 128,000 | 支持 |
-| GLM-5.3 Flash-X | `glm-5.3-flashx` | 1,000,000 | 128,000 | 支持 |
-| Kimi K2.7 Code | `kimi-k2.7-code` | 262,144 | 262,144 | 支持 |
-| MiMo V2.6 Flash | `mimo-v2.6-flash` | 1,000,000 | 128,000 | 支持 |
-| MiMo V2.6 Pro | `mimo-v2.6-pro` | 1,000,000 | 128,000 | 支持 |
-| MiniMax M3.1 Flash | `minimax-m3.1-flash` | 1,000,000 | 524,288 | 支持 |
-| Hunyuan H4 Preview | `hy4-preview` | 1,000,000 | 64,000 | — |
 
 说明：
 
 - `deepseek-v4-flash` 与 `deepseek-v4-flash-vision-exp` 是已退役的 ID，官方文档说明两者都由 DeepSeek-V4.1-Flash 承接，因此参数与图片能力都沿用 V4.1-Flash。`deepseek-v4-pro` 是另一个模型，官方价格表对它的「图像理解」标的是不支持。
 - `deepseek-v4.1-flash-eco` 是 OpenDesign 侧的**慢速档**，同一个模型的低速线路，DeepSeek 厂商文档里没有这个 ID。参数沿用 V4.1-Flash（窗口与输出上限均为实测确认），思考等级**少一档 `ultra`**：它保留 `max` 却拒绝 `ultra`，五轮实测每次都返回 400。它按同一个价格计费（输入 0.3 / 输出 1.2 / 缓存读 0.006 USD per 1M token），但在订阅额度里按 0.27× 扣减，而 V4.1-Flash 是 0.5×——「便宜」体现在额度倍率上，不在单价上。官方建议用于批处理。
-- `minimax-m3.1-flash` 的思考等级集合**两端都被砍掉**：它不接受 `none`（厂商文档说这个 ID「requires adaptive thinking」，实测三发三中 400），也不接受 `ultra`，可选的是 `minimal` 到 `max`。它的 524,288 输出上限没有厂商数字，由实测定界——524,288 返 200，524,289 被拒。网关另外声明了 `video` 输入，但宿主的模态类型只支持 `text` 与 `image`，这一项在插件里没有对应位置。
 - 覆盖值的允许范围：上下文窗口 1,000–10,000,000，输出上限 1–1,000,000。越界会被拒绝并提示，不会静默截断。
 - 请求没有显式给出 `maxTokens` 时，插件用上表的输出上限作为 `max_tokens`，**再按本次请求的实际输入钳制**——网关要求 `输入 + max_tokens ≤ 窗口`，不钳制就会在长对话里被拒。
 - 设置页的模型行会同时显示「可用输入」，即 `窗口 − max(输出上限, 窗口/4)`。改 `max_tokens` 时能立刻看到自己拿多少输入去换了多少输出。

@@ -16,7 +16,7 @@
 import { useMemo, useState } from 'react'
 import type { ReactElement } from 'react'
 import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
-import { catalogRowsOf, parseCatalog } from '../catalog.ts'
+import { parseCatalog, selectableRowsOf } from '../catalog.ts'
 import type { OpenDesignConfig } from '../config-contract.ts'
 import {
   GENERIC_DEFAULTS,
@@ -58,7 +58,7 @@ export function ModelsCard({ form, config, editable }: {
   // subscriber sees their tier's models. An unwritten snapshot falls back to the
   // bundled Go list, which is also what a first start shows before the read lands.
   const catalog = useMemo(() => parseCatalog(config?.catalogJson), [config?.catalogJson])
-  const rows = useMemo(() => catalogRowsOf(catalog), [catalog])
+  const rows = useMemo(() => selectableRowsOf(catalog), [catalog])
   const stored = useMemo(() => parseEnabledModels(config?.enabledModelsJson), [config?.enabledModelsJson])
   // Overlay shown while a write is in flight.
   //

@@ -38,7 +38,7 @@ import type {
   StreamChunk,
   TokenUsage,
 } from '@deepseek-ai/dsh-llm'
-import { catalogRowsOf, isImageModel, parseCatalog } from './catalog.ts'
+import { catalogRowsOf, isImageModel, parseCatalog, selectableRowsOf } from './catalog.ts'
 import { DEFAULT_REASONING_EFFORT, REASONING_EFFORTS, paramsOf } from './model-params.ts'
 import type { ModelParamOverride, ModelParams } from './model-params.ts'
 import { declaredOutputReservation, estimatePromptTokens, fitMaxTokens } from './output-budget.ts'
@@ -242,7 +242,7 @@ export class OpenDesignAdapter extends LlmAdapter {
     // The catalog is whatever the gateway granted this account, so a Plus or Pro
     // subscriber sees the models their tier pays for without this build shipping
     // a table per tier. An unwritten snapshot falls back to the bundled Go list.
-    const rows = catalogRowsOf(parseCatalog(config.catalogJson))
+    const rows = selectableRowsOf(parseCatalog(config.catalogJson))
     const enabled = config.enabledModels ?? []
     const visible = enabled.length === 0 ? rows : rows.filter((row) => enabled.includes(row.id))
     // Generation models are not offered as a conversation route. They answer with

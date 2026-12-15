@@ -44,9 +44,10 @@ describe('ModelsCard catalog', () => {
   it('renders the models the snapshot names, not the bundled list', () => {
     // This is the whole point of the change: a Plus subscriber's snapshot names
     // models this build has never heard of, and they must show up.
-    const html = render(catalog(['claude-sonnet-5.5', 'deepseek-v4-pro']))
-    expect(html).toContain('Claude Sonnet 5.5')
+    const html = render(catalog(['claude-sonnet-5.5', 'deepseek-v4-pro', 'deepseek-v5-preview']))
+    expect(html).not.toContain('Claude Sonnet 5.5')
     expect(html).toContain('DeepSeek V4 Pro')
+    expect(html).toContain('DeepSeek V5 Preview')
     expect(html).toContain('2 个')
     expect(html).not.toContain('GPT-6 Luna')
   })
@@ -54,7 +55,7 @@ describe('ModelsCard catalog', () => {
   it('marks a model whose parameters this build does not carry', () => {
     // The context window drives truncation and max_tokens becomes the request's
     // cap, so a guessed number has to look different from a documented one.
-    const html = render(catalog(['claude-sonnet-5.5']))
+    const html = render(catalog(['deepseek-v5-preview']))
     expect(html).toContain('参数未收录')
     expect(html).toContain('通用默认值')
   })
@@ -68,7 +69,7 @@ describe('ModelsCard catalog', () => {
   it('shows the generic numbers rather than unknown, for an undocumented model', () => {
     // The request path gives these models the generic defaults, so the page
     // claiming "未知" would describe a different behaviour than the one in use.
-    const html = render(catalog(['claude-sonnet-5.5']))
+    const html = render(catalog(['deepseek-v5-preview']))
     expect(html).toContain('1.00M')
     expect(html).toContain('128k')
     expect(html).not.toContain('未知')
@@ -77,7 +78,7 @@ describe('ModelsCard catalog', () => {
   it('falls back to the bundled list when no snapshot was ever written', () => {
     const html = render({})
     expect(html).toContain('DeepSeek V4.1 Flash')
-    expect(html).toContain('14 个')
+    expect(html).toContain('5 个')
     expect(html).not.toContain('参数未收录')
   })
 
