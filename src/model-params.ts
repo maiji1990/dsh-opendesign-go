@@ -74,6 +74,13 @@ export const MODEL_DEFAULTS: Readonly<Record<string, ModelParams>> = {
   // The same pricing table's 功能 row marks 图像理解 as 不支持 for V4-Pro.
   'deepseek-v4-pro': { contextWindow: 1_000_000, maxTokens: 384_000, inputModalities: ['text'], reasoningEfforts: ['none','minimal','low','medium','high','xhigh','ultra','max'] },
   'deepseek-v4.1-flash': { contextWindow: 1_000_000, maxTokens: 384_000, inputModalities: ['text', 'image'], reasoningEfforts: ['none','minimal','low','medium','high','xhigh','ultra','max'] },
+  // The 2026-12-14 snapshot OpenDesign lists as "DeepSeek V4.1 Flash 1214".
+  // The gateway broadcasts a 32,000 output budget, but that field is broadcast
+  // metadata on this model family rather than an enforced limit: a request with
+  // max_tokens 393217 was accepted on 2026-12-15, and both ends of the effort
+  // range (`none`, `ultra`) returned 200. It keeps the base row's limits; input
+  // modalities follow the gateway's text+image declaration.
+  'deepseek-v4.1-flash-1214': { contextWindow: 1_000_000, maxTokens: 384_000, inputModalities: ['text', 'image'], reasoningEfforts: ['none','minimal','low','medium','high','xhigh','ultra','max'] },
   // The slow tier of the model above, so everything it inherits comes from the
   // same vendor table. DeepSeek documents neither the id nor its limits: the
   // name and the tier itself are OpenDesign's (https://open-design.ai/pricing/

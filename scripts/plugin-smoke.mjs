@@ -25,10 +25,14 @@ function assert(condition, message) {
 assert(plugin.name === 'llm-opendesign-go', `unexpected module name: ${String(plugin.name)}`)
 assert(typeof plugin.apply === 'function', 'apply is not exported as a function')
 assert(Array.isArray(plugin.GO_DESIGN_PLAN_MODELS), 'the Go model seed is not exported')
-assert(plugin.GO_DESIGN_PLAN_MODELS.length === 5, `expected 5 DeepSeek models, saw ${plugin.GO_DESIGN_PLAN_MODELS.length}`)
+assert(plugin.GO_DESIGN_PLAN_MODELS.length === 6, `expected 6 DeepSeek models, saw ${plugin.GO_DESIGN_PLAN_MODELS.length}`)
 assert(
   plugin.GO_DESIGN_PLAN_MODELS.some((model) => model.id === 'deepseek-v4.1-flash-eco'),
   'the slow-tier DeepSeek id is missing from the built seed',
+)
+assert(
+  plugin.GO_DESIGN_PLAN_MODELS.some((model) => model.id === 'deepseek-v4.1-flash-1214'),
+  'the 1214 snapshot is missing from the built seed',
 )
 assert(
   plugin.GO_DESIGN_PLAN_MODELS.every((model) => model.id.startsWith('deepseek-')),

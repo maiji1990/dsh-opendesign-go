@@ -78,7 +78,8 @@ describe('ModelsCard catalog', () => {
   it('falls back to the bundled list when no snapshot was ever written', () => {
     const html = render({})
     expect(html).toContain('DeepSeek V4.1 Flash')
-    expect(html).toContain('5 个')
+    expect(html).toContain('6 个')
+    expect(html).toContain('刷新列表')
     expect(html).not.toContain('参数未收录')
   })
 

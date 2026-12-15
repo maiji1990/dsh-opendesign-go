@@ -116,5 +116,6 @@ describe('selectableRowsOf', () => {
   it('falls back to the bundled list, which is DeepSeek only', () => {
     expect(selectableRowsOf(undefined).every((row) => row.id.startsWith('deepseek-'))).toBe(true)
     expect(selectableRowsOf(undefined).length).toBe(GO_DESIGN_PLAN_MODELS.length)
+    expect(selectableRowsOf(undefined).some((row) => row.id === 'deepseek-v4.1-flash-1214')).toBe(true)
   })
 })

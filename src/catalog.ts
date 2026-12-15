@@ -47,6 +47,7 @@ export interface CatalogModel {
  */
 export const GO_DESIGN_PLAN_MODELS: readonly CatalogModel[] = [
   { id: 'deepseek-v4.1-flash', name: 'DeepSeek V4.1 Flash' },
+  { id: 'deepseek-v4.1-flash-1214', name: 'DeepSeek V4.1 Flash 1214' },
   { id: 'deepseek-v4.1-flash-eco', name: 'DeepSeek V4.1 Flash Eco' },
   { id: 'deepseek-v4-flash', name: 'DeepSeek V4 Flash' },
   { id: 'deepseek-v4-flash-vision-exp', name: 'DeepSeek V4 Flash Vision Exp' },

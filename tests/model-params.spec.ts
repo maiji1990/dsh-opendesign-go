@@ -18,7 +18,7 @@ describe('gateway model defaults', () => {
   it('covers every model the Go plan grants', () => {
     // A model without defaults loses its context display and output cap, which
     // silently truncates conversations instead of failing visibly.
-    expect(Object.keys(MODEL_DEFAULTS)).toHaveLength(14)
+    expect(Object.keys(MODEL_DEFAULTS)).toHaveLength(15)
   })
 
   it('uses the vendor-published DeepSeek limits, not the gateway metadata', () => {
@@ -33,6 +33,16 @@ describe('gateway model defaults', () => {
     // the 384000 here was confirmed by sending it (accepted, HTTP 200).
     expect(MODEL_DEFAULTS['deepseek-v4.1-flash-eco']?.maxTokens).toBe(384_000)
     expect(MODEL_DEFAULTS['deepseek-v4-pro']?.maxTokens).toBe(384_000)
+  })
+
+  it('gives the 1214 snapshot the V4.1 Flash family limits', () => {
+    // Probed 2026-12-15: max_tokens 393217 was accepted (the gateway broadcast
+    // 32000), and both ends of the effort range (`none`, `ultra`) returned 200.
+    const params = MODEL_DEFAULTS['deepseek-v4.1-flash-1214']
+    expect(params?.contextWindow).toBe(1_000_000)
+    expect(params?.maxTokens).toBe(384_000)
+    expect(params?.reasoningEfforts).toContain('none')
+    expect(params?.reasoningEfforts).toContain('ultra')
   })
 
   it('gives the retired DeepSeek ids the limits of the model that serves them', () => {
@@ -76,6 +86,8 @@ describe('gateway model defaults', () => {
       // a direct probe — a purple/yellow split answered "purple and yellow" —
       // and the gateway's own `input_modalities: ["text"]` is wrong for it.
       'deepseek-v4.1-flash',
+      // The 1214 snapshot declares text+image in the gateway catalog.
+      'deepseek-v4.1-flash-1214',
       'deepseek-v4.1-flash-eco',
       // Both retired ids are served by DeepSeek-V4.1-Flash-1017, so they inherit
       // its image support. One was previously declared text-only, which

@@ -1,6 +1,6 @@
 # 模型与参数
 
-模型目录来自网关：启动时用当前账号的 API key 请求 `GET {baseURL}/models`，该端点**按账号额度等级返回**。本 fork 只展示其中的 DeepSeek 模型（`selectableRowsOf` 过滤 `deepseek-*`），其他厂商的行不会进入模型选择器或设置页。参数默认值在 `src/model-params.ts` 的 `MODEL_DEFAULTS`；未收录的 id 用 `GENERIC_DEFAULTS`，并在设置页标注「参数未收录」。
+模型目录来自网关：启动时用当前账号的 API key 请求 `GET {baseURL}/models`，该端点**按账号额度等级返回**。此后每 30 分钟自动重读一次，设置页「可用模型」右上角的「刷新列表」也会立即触发重读，因此新上线的模型不需要等重启。本 fork 只展示其中的 DeepSeek 模型（`selectableRowsOf` 过滤 `deepseek-*`），其他厂商的行不会进入模型选择器或设置页。参数默认值在 `src/model-params.ts` 的 `MODEL_DEFAULTS`；未收录的 id 用 `GENERIC_DEFAULTS`，并在设置页标注「参数未收录」。
 
 `src/catalog.ts` 的 `GO_DESIGN_PLAN_MODELS` 保留为兜底：拉取失败时（离线、网关故障、key 无效）用它顶上，页面不会空掉。它也是显示名的权威来源 —— 网关只返回 id，没有显示名。
 
@@ -9,6 +9,7 @@
 | 显示名 | ID | 上下文 | 输出上限 | 输入模态 |
 | --- | --- | --- | --- | --- |
 | DeepSeek V4.1 Flash | `deepseek-v4.1-flash` | 1,000,000 | 384,000 | text, image |
+| DeepSeek V4.1 Flash 1214 | `deepseek-v4.1-flash-1214` | 1,000,000 | 384,000 | text, image |
 | DeepSeek V4.1 Flash Eco | `deepseek-v4.1-flash-eco` | 1,000,000 | 384,000 | text, image |
 | DeepSeek V4 Flash | `deepseek-v4-flash` | 1,000,000 | 384,000 | text, image |
 | DeepSeek V4 Flash Vision Exp | `deepseek-v4-flash-vision-exp` | 1,000,000 | 384,000 | text, image |
@@ -26,6 +27,8 @@
 参数的取值依据（代码注释里保留了出处）：
 
 - **DeepSeek 系**：1M 上下文、384K 输出。`deepseek-v4-flash` 与 `deepseek-v4-flash-vision-exp` 是已退役 ID，官方文档的脚注明确两者都由 DeepSeek-V4.1-Flash-1017 承接，因此这两个 ID 的参数**与图片能力**都同 V4.1-Flash。`deepseek-v4-pro` 是另一个模型，官方价格表的「图像理解」一行对它标的是**不支持**。实测 `max_tokens: 384000` 会被接受，网关 `metadata.output_budget` 里的 128000 只是广播元数据，不是硬限制。
+
+  `deepseek-v4.1-flash-1214` 是 OpenDesign 在 2026-12-14 上线的 V4.1 Flash 快照：网关广播的 `output_budget` 是 32000，但 2026-12-15 实测 `max_tokens: 393217` 仍返 200，`reasoning_effort` 的 `none` 与 `ultra` 两端也都接受，所以沿用 V4.1-Flash 的 1M / 384K 与完整八档；输入模态按网关声明的 text+image。
 
   厂商 `/models` 端点给 `deepseek-flash` 报的是 `context_window: 1048576`、`max_output_tokens: 393216`，与这里记的 1,000,000 / 384,000 差在两个不同的地方。输出上限**是同一个数**：`393216 = 384 × 1024`，价格页写「384K」，端点写 KiB 精确值。eco 正好卡在这个点上被验证——`393216` 返 200、`393217` 返 400，而 base 一直放到 `1048576` 都不拒，说明这个界不是网关自己加的。上下文窗口则**真的不一样**：`1048576 = 1 Mi` 比 `1,000,000` 大约 4.86%，这里仍取价格页的十进制 1M，因为插件报给宿主的是「窗口 − 输出预留」，用小的那个更保守，不会让宿主晚一步压缩。
 - **DeepSeek V4.1 Flash Eco**：**DeepSeek 官方文档里没有这个 ID**。它是 OpenDesign 侧的慢速档，定价页把它列进 Design Plan 模型并注明「速度较慢」，[额度页](https://open-design.ai/model-credits/)的说法是「may respond more slowly at times」，建议用于批处理。所以上下文与输出上限没有厂商出处，只有实测依据：`max_tokens: 384000` 返 200，与 V4.1-Flash 相同；网关给它的 `metadata` 也与 V4.1-Flash 逐字段相同（`context_limit 1048000`、`context_budget 328000`）。表格里的 1,000,000 / 384,000 是这两条加上「参数同 V4.1-Flash」的合并结论，不是独立公布值。
@@ -104,7 +107,7 @@
 
 | 模型 | 支持的推理等级 |
 | --- | --- |
-| deepseek-v4.1-flash、deepseek-v4-flash、deepseek-v4-flash-vision-exp、deepseek-v4-pro、gpt-6-luna | `none`、`minimal`、`low`、`medium`、`high`、`xhigh`、`ultra`、`max` |
+| deepseek-v4.1-flash、deepseek-v4.1-flash-1214、deepseek-v4-flash、deepseek-v4-flash-vision-exp、deepseek-v4-pro、gpt-6-luna | `none`、`minimal`、`low`、`medium`、`high`、`xhigh`、`ultra`、`max` |
 | claude-haiku-5.5、kimi-k2.7-code、mimo-v2.6-flash、mimo-v2.6-pro、hy4-preview、deepseek-v4.1-flash-eco | `none`、`minimal`、`low`、`medium`、`high`、`xhigh`、`max`（跳过 `ultra`） |
 | minimax-m3.1-flash | `minimal`、`low`、`medium`、`high`、`xhigh`、`max`（**没有 `none`**，也没有 `ultra`） |
 | glm-5.3-flash、glm-5.3-flashx | 仅 `low`、`high`、`max` |

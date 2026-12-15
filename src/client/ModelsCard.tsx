@@ -73,6 +73,7 @@ export function ModelsCard({ form, config, editable }: {
   const [draftMax, setDraftMax] = useState('')
   const [error, setError] = useState<string | undefined>(undefined)
   const [notice, setNotice] = useState<string | undefined>(undefined)
+  const [refreshing, setRefreshing] = useState(false)
 
   /**
    * Turn one model on or off in the picker.
@@ -154,10 +155,44 @@ export function ModelsCard({ form, config, editable }: {
       .catch((reason: unknown) => { setError(String(reason)) })
   }
 
+  /**
+   * Ask the host to re-read the granted-model catalog.
+   *
+   * The page cannot call the gateway itself; writing a fresh nonce is how it
+   * tells the host's config watcher to fetch `GET /models` again, and the new
+   * rows arrive through the same config mirror as every other field.
+   */
+  const refreshCatalog = (): void => {
+    setError(undefined)
+    setNotice(undefined)
+    setRefreshing(true)
+    void form.mutate([{ op: 'set', path: ['refreshNonce'], value: String(Date.now()) }])
+      .then((accepted) => {
+        setRefreshing(false)
+        if (accepted === false) {
+          setError('宿主拒绝了这次刷新')
+          return
+        }
+        setNotice('已请求刷新模型列表')
+      })
+      .catch((reason: unknown) => {
+        setRefreshing(false)
+        setError(String(reason))
+      })
+  }
+
   return (
     <Card
       title="可用模型"
-      actions={<span className={styles.cap}>{rows.length} 个</span>}
+      actions={(
+        <span className={styles.cap}>
+          <Button disabled={!editable || refreshing} onClick={refreshCatalog}>
+            {refreshing ? '刷新中…' : '刷新列表'}
+          </Button>
+          {' '}
+          {rows.length} 个
+        </span>
+      )}
       description={(
         <>
           <span>

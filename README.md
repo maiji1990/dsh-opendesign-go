@@ -242,11 +242,12 @@ dsh plugin --profile web add github:maiji1990/dsh-opendesign-go
 
 ## 模型
 
-这个 fork 只列出 DeepSeek 模型：网关返回的多厂商目录在 `selectableRowsOf` 里过滤成 `deepseek-*`，会话的模型选择器和设置页的「可用模型」都只显示这些行。默认参数取自厂商文档，可在设置页逐项覆盖；插件未收录的新模型使用通用默认值并标注「参数未收录」。
+这个 fork 只列出 DeepSeek 模型：网关返回的多厂商目录在 `selectableRowsOf` 里过滤成 `deepseek-*`，会话的模型选择器和设置页的「可用模型」都只显示这些行。默认参数取自厂商文档，可在设置页逐项覆盖；插件未收录的新模型使用通用默认值并标注「参数未收录」。目录在启动时读取一次，此后每 30 分钟自动重读；设置页「可用模型」右上角的「刷新列表」会立即重新拉取，新增模型不必等重启。
 
 | 模型 | ID | 上下文 | 输出上限 | 图片输入 |
 | --- | --- | --- | --- | --- |
 | DeepSeek V4.1 Flash | `deepseek-v4.1-flash` | 1,000,000 | 384,000 | 支持 |
+| DeepSeek V4.1 Flash 1214 | `deepseek-v4.1-flash-1214` | 1,000,000 | 384,000 | 支持 |
 | DeepSeek V4.1 Flash Eco | `deepseek-v4.1-flash-eco` | 1,000,000 | 384,000 | 支持 |
 | DeepSeek V4 Flash | `deepseek-v4-flash` | 1,000,000 | 384,000 | 支持 |
 | DeepSeek V4 Flash Vision Exp | `deepseek-v4-flash-vision-exp` | 1,000,000 | 384,000 | 支持 |
@@ -255,6 +256,7 @@ dsh plugin --profile web add github:maiji1990/dsh-opendesign-go
 说明：
 
 - `deepseek-v4-flash` 与 `deepseek-v4-flash-vision-exp` 是已退役的 ID，官方文档说明两者都由 DeepSeek-V4.1-Flash 承接，因此参数与图片能力都沿用 V4.1-Flash。`deepseek-v4-pro` 是另一个模型，官方价格表对它的「图像理解」标的是不支持。
+- `deepseek-v4.1-flash-1214` 是 OpenDesign 在 2026-12-14 上线的 V4.1 Flash 快照（价格页写作「DeepSeek V4.1 Flash 1214」）。网关广播的 32,000 输出预算在这个系列上只是元数据：实测 `max_tokens: 393217` 仍返 200，`none` 与 `ultra` 两个思考档也都接受，因此沿用 V4.1-Flash 的 1M / 384K 与完整八档；输入模态按网关声明的 text+image。
 - `deepseek-v4.1-flash-eco` 是 OpenDesign 侧的**慢速档**，同一个模型的低速线路，DeepSeek 厂商文档里没有这个 ID。参数沿用 V4.1-Flash（窗口与输出上限均为实测确认），思考等级**少一档 `ultra`**：它保留 `max` 却拒绝 `ultra`，五轮实测每次都返回 400。它按同一个价格计费（输入 0.3 / 输出 1.2 / 缓存读 0.006 USD per 1M token），但在订阅额度里按 0.27× 扣减，而 V4.1-Flash 是 0.5×——「便宜」体现在额度倍率上，不在单价上。官方建议用于批处理。
 - 覆盖值的允许范围：上下文窗口 1,000–10,000,000，输出上限 1–1,000,000。越界会被拒绝并提示，不会静默截断。
 - 请求没有显式给出 `maxTokens` 时，插件用上表的输出上限作为 `max_tokens`，**再按本次请求的实际输入钳制**——网关要求 `输入 + max_tokens ≤ 窗口`，不钳制就会在长对话里被拒。

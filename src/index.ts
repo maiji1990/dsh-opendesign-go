@@ -89,6 +89,16 @@ const REPORT_WINDOW_MS = 30 * 24 * 60 * 60 * 1000
 const PUBLISH_MIN_INTERVAL_MS = 5 * 60 * 1000
 
 /**
+ * How often the granted-model catalog is re-read, in milliseconds.
+ *
+ * The gateway can add a model between restarts — the 2026-12-14 snapshot of
+ * V4.1 Flash arrived that way. One authenticated GET every half hour is cheap,
+ * and the catalog is deduplicated on its facts, so an unchanged answer costs no
+ * profile write.
+ */
+const CATALOG_REFRESH_MS = 30 * 60 * 1000
+
+/**
  * How long to wait before republishing a cached field the host refused.
  *
  * A refusal is nearly always the profile's writer lock being held by someone
@@ -395,23 +405,43 @@ export function apply(ctx: Context, raw?: Partial<OpenDesignConfig> | LiveConfig
           .filter((entry) => isImageModel(entry.id, entry.outputModalities))
           .map((entry) => entry.id),
       }
-    const payload = entries === undefined
+    const facts = entries === undefined
       ? {
-        asOf,
         source: 'fallback',
         ids: split.ids,
         error: '未能读取网关模型目录，正在显示内置的 Go 套餐列表',
       }
-      : { asOf, source: 'gateway', ids: split.ids, ...(split.imageIds.length === 0 ? {} : { imageIds: split.imageIds }) }
+      : { source: 'gateway', ids: split.ids, ...(split.imageIds.length === 0 ? {} : { imageIds: split.imageIds }) }
     ctx.logger.info(
-      `llm-opendesign-go: catalog ${payload.source} (${split.ids.length} models, ${split.imageIds.length} image)`,
+      `llm-opendesign-go: catalog ${facts.source} (${split.ids.length} models, ${split.imageIds.length} image)`,
     )
-    const json = JSON.stringify(payload)
+    const json = JSON.stringify({ asOf, ...facts })
+    // The timestamp moves on every refresh while the facts rarely do; dedupe on
+    // the facts so an unchanged catalog costs no profile write.
     void catalogRetry.publish(
-      () => ({ fingerprint: json, json }),
+      () => ({ fingerprint: JSON.stringify(facts), json }),
       (value) => write('catalogJson', value),
     )
   }
+
+  /**
+   * Credential reference a catalog refresh should ask as.
+   *
+   * Mirrors the route selection: with auto-switch on any configured account can
+   * serve, so the first listed one answers.
+   * @param config - current configuration.
+   * @returns the reference to resolve.
+   */
+  const catalogRefOf = (config: OpenDesignConfig): string =>
+    config.autoSwitch ? (accountsOf(config)[0]?.apiKeyEnv ?? config.apiKeyEnv) : config.apiKeyEnv
+
+  /** Inputs whose change means the cached catalog answers the wrong question. */
+  const catalogKey = (config: OpenDesignConfig): string => JSON.stringify({
+    baseURL: config.baseURL,
+    ref: catalogRefOf(config),
+    nonce: config.refreshNonce,
+  })
+  let lastCatalogKey = catalogKey(current())
 
   // One repository read per start, and one more a minute later when the first
   // misses. The tag is written whenever it answers, even when it is not newer:
@@ -500,6 +530,14 @@ export function apply(ctx: Context, raw?: Partial<OpenDesignConfig> | LiveConfig
     }
     const watch = setInterval(() => {
       const config = current()
+      // The settings page's refresh button bumps refreshNonce; an account or
+      // baseURL change also makes the cached catalog answer the wrong question.
+      // A refresh only writes the cache while the route is registered.
+      const catalog = catalogKey(config)
+      if (catalog !== lastCatalogKey) {
+        lastCatalogKey = catalog
+        if (registration !== undefined) void publishCatalog(catalogRefOf(config))
+      }
       if (quotaKey(config) === lastUsageKey) return
       // A change is the user waiting on a result: read now rather than at the
       // next scheduled tick.
@@ -509,10 +547,17 @@ export function apply(ctx: Context, raw?: Partial<OpenDesignConfig> | LiveConfig
       }
       step()
     }, FAST_WATCH_MS)
+    // New models can be granted while the app runs; one cheap authenticated GET
+    // per interval keeps the picker from waiting for the next restart.
+    const catalogTimer = setInterval(() => {
+      if (registration === undefined) return
+      void publishCatalog(catalogRefOf(current()))
+    }, CATALOG_REFRESH_MS)
     timer = setTimeout(step, SLOW_POLL_MS)
     return () => {
       if (timer !== undefined) clearTimeout(timer)
       clearInterval(watch)
+      clearInterval(catalogTimer)
     }
   })
 
